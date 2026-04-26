@@ -10,5 +10,9 @@ public class Order {
     private Integer userId;
     private BigDecimal totalAmount;
     private String status;
+    private String deliveryAddress;
+    private String receiverName;
+    private String receiverPhone;
+    private LocalDateTime deliveryTime;
     private LocalDateTime createTime;
 }

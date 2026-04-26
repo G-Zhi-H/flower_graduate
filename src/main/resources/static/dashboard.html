@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>鲜花商城 - 数据大屏</title>
+    <script src="https://cdn.jsdelivr.net/npm/vue@2/dist/vue.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+    <style>
+        body { margin: 0; font-family: Arial, sans-serif; background: #f3f5f9; color: #1f2937; }
+        .layout { display: flex; min-height: 100vh; }
+        .sidebar { width: 220px; background: #111827; color: #e5e7eb; padding: 20px 14px; box-sizing: border-box; }
+        .brand { font-size: 18px; font-weight: 700; margin-bottom: 20px; }
+        .menu a { display: block; padding: 10px 12px; border-radius: 8px; color: #d1d5db; text-decoration: none; margin-bottom: 8px; }
+        .menu a.active { background: #2563eb; color: #fff; }
+        .main { flex: 1; padding: 20px; }
+        .header { background: #fff; border-radius: 10px; box-shadow: 0 2px 12px rgba(0,0,0,.06); padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; }
+        .container { margin-top: 16px; }
+        .card { background: #fff; border-radius: 10px; box-shadow: 0 2px 12px rgba(0,0,0,.06); padding: 16px; margin-bottom: 16px; }
+        .top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+        .btn { border: none; border-radius: 6px; background: #2563eb; color: #fff; padding: 8px 12px; cursor: pointer; }
+        .btn.gray { background: #6b7280; }
+        .input { border: 1px solid #ddd; border-radius: 6px; padding: 8px; width: 100px; }
+        .charts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+        .chart { height: 300px; border: 1px solid #f0f0f0; border-radius: 8px; }
+        .list { margin: 8px 0 0; padding: 0; list-style: none; }
+        .list li { display: flex; justify-content: space-between; border-bottom: 1px solid #f0f0f0; padding: 8px 0; }
+        .notice { position: fixed; top: 18px; right: 20px; min-width: 200px; max-width: 340px; padding: 10px 12px; border-radius: 8px; color: #fff; box-shadow: 0 8px 18px rgba(0,0,0,.15); z-index: 9999; }
+        .notice.success { background: #16a34a; }
+        .notice.error { background: #dc2626; }
+        .kpi { display: flex; gap: 12px; flex-wrap: wrap; }
+        .kpi-item { background: #f8fafc; border: 1px solid #e5e7eb; border-radius: 8px; padding: 8px 12px; }
+        .ai-box { background:#fff; border-radius:10px; box-shadow:0 2px 12px rgba(0,0,0,.06); padding:16px; margin-bottom:16px; }
+        .ai-text { white-space: pre-wrap; font-size: 13px; color:#1f2937; background:#f8fafc; border:1px solid #e5e7eb; border-radius:8px; padding:10px; min-height: 90px; }
+        .ai-status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #4b5563; }
+        .ai-dot { width: 8px; height: 8px; border-radius: 999px; background: #9ca3af; }
+        .ai-dot.ok { background: #16a34a; }
+        .ai-dot.bad { background: #dc2626; }
+    </style>
+</head>
+<body>
+<div id="app" class="layout">
+    <div v-if="notice.show" class="notice" :class="notice.type">{{ notice.message }}</div>
+    <aside class="sidebar">
+        <div class="brand">鲜花商城后台</div>
+        <nav class="menu">
+            <a href="/products.html">商品管理</a>
+            <a href="/cart.html">购物车管理</a>
+            <a href="/orders.html">订单管理</a>
+            <a class="active" href="/dashboard.html">数据可视化</a>
+        </nav>
+    </aside>
+    <main class="main">
+        <div class="header">
+            <div>数据可视化大屏</div>
+            <div class="row">
+                <span>当前用户：{{ username }}</span>
+                <button class="btn gray" @click="logout">退出登录</button>
+            </div>
+        </div>
+
+        <div class="container">
+            <div class="card top">
+                <div class="kpi">
+                    <div class="kpi-item"><strong>总销售额：</strong>{{ totalSales }}</div>
+                    <div class="kpi-item"><strong>订单总数：</strong>{{ totalOrders }}</div>
+                    <div class="kpi-item"><strong>已支付订单：</strong>{{ paidOrders }}</div>
+                </div>
+                <div class="row">
+                    <input class="input" v-model.number="lowThreshold" placeholder="库存阈值">
+                    <button class="btn" @click="loadLowStock">库存预警</button>
+                    <button class="btn gray" @click="loadDashboard">刷新图表</button>
+                </div>
+            </div>
+
+            <div class="ai-box">
+                <div class="top">
+                    <strong>AI 经营助手（进货/补货/促销建议）</strong>
+                    <div class="row" style="margin-top:0;">
+                        <span class="ai-status">
+                            <span class="ai-dot" :class="aiStatus.configured ? 'ok' : 'bad'"></span>
+                            {{ aiStatus.text }}
+                        </span>
+                        <button class="btn" @click="genAi">生成建议</button>
+                    </div>
+                </div>
+                <div class="ai-text">{{ aiText }}</div>
+                <div style="color:#6b7280;font-size:12px;margin-top:6px;">
+                    未配置AI密钥时会使用规则建议；配置后将调用外部AI接口生成更个性化的建议。
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="charts">
+                    <div id="salesChart" class="chart"></div>
+                    <div id="topChart" class="chart"></div>
+                    <div id="statusChart" class="chart"></div>
+                    <div id="categoryChart" class="chart"></div>
+                    <div id="monthlyChart" class="chart"></div>
+                </div>
+            </div>
+
+            <div class="card">
+                <strong>库存预警列表</strong>
+                <ul class="list">
+                    <li v-for="p in lowStockProducts" :key="p.id">
+                        <span>{{ p.name }}（{{ p.category }}）</span>
+                        <span>库存 {{ p.stock }}</span>
+                    </li>
+                    <li v-if="lowStockProducts.length===0">暂无低库存商品</li>
+                </ul>
+            </div>
+        </div>
+    </main>
+</div>
+
+<script>
+    axios.defaults.withCredentials = true;
+    new Vue({
+        el: '#app',
+        data: {
+            username: '',
+            lowThreshold: 10,
+            lowStockProducts: [],
+            totalSales: 0,
+            totalOrders: 0,
+            paidOrders: 0,
+            salesChart: null,
+            topChart: null,
+            statusChart: null,
+            categoryChart: null,
+            monthlyChart: null,
+            notice: { show: false, type: 'success', message: '', timer: null }
+            ,aiText: '点击“生成建议”获取经营建议...'
+            ,aiStatus: { configured: false, text: 'AI状态检测中...' }
+        },
+        mounted() {
+            this.checkLogin();
+        },
+        methods: {
+            checkLogin() {
+                axios.get('/api/currentUser').then((res) => {
+                    if (!res.data.loggedIn) {
+                        window.location.href = '/index.html';
+                        return;
+                    }
+                    if (res.data.role !== 'merchant') {
+                        window.location.href = '/client-products.html';
+                        return;
+                    }
+                    this.username = res.data.username;
+                    this.$nextTick(this.initCharts);
+                    this.loadDashboard();
+                    this.loadLowStock();
+                    this.loadAiStatus();
+                });
+            },
+            loadAiStatus() {
+                axios.get('/api/ai/status').then((res) => {
+                    if (!res.data.success || !res.data.data) {
+                        this.aiStatus = { configured: false, text: 'AI状态获取失败' };
+                        return;
+                    }
+                    const d = res.data.data;
+                    if (d.configured) {
+                        this.aiStatus = { configured: true, text: 'AI已连接（' + (d.model || 'unknown') + '）' };
+                    } else {
+                        this.aiStatus = { configured: false, text: '未连接AI（使用规则建议）' };
+                    }
+                }).catch(() => {
+                    this.aiStatus = { configured: false, text: 'AI状态获取失败' };
+                });
+            },
+            initCharts() {
+                if (!this.salesChart) this.salesChart = echarts.init(document.getElementById('salesChart'));
+                if (!this.topChart) this.topChart = echarts.init(document.getElementById('topChart'));
+                if (!this.statusChart) this.statusChart = echarts.init(document.getElementById('statusChart'));
+                if (!this.categoryChart) this.categoryChart = echarts.init(document.getElementById('categoryChart'));
+                if (!this.monthlyChart) this.monthlyChart = echarts.init(document.getElementById('monthlyChart'));
+            },
+            loadDashboard() {
+                axios.get('/api/dashboard/overview').then((res) => {
+                    const data = res.data || {};
+                    const salesTrend = data.salesTrend || [];
+                    const topProducts = data.topProducts || [];
+                    const statusRatio = data.statusRatio || [];
+                    const categorySales = data.categorySales || [];
+                    const monthlyOrders = data.monthlyOrders || [];
+                    this.totalSales = data.totalSales || 0;
+                    this.totalOrders = data.totalOrders || 0;
+                    this.paidOrders = data.paidOrders || 0;
+                    this.initCharts();
+
+                    this.salesChart.setOption({
+                        title: { text: '销售额趋势图', left: 'center' },
+                        tooltip: {},
+                        xAxis: { type: 'category', data: salesTrend.map((i) => i.day) },
+                        yAxis: { type: 'value' },
+                        series: [{ type: 'line', smooth: true, data: salesTrend.map((i) => i.total) }]
+                    });
+
+                    this.topChart.setOption({
+                        title: { text: '热销商品TOP5', left: 'center' },
+                        tooltip: {},
+                        xAxis: { type: 'category', data: topProducts.map((i) => i.name) },
+                        yAxis: { type: 'value' },
+                        series: [{ type: 'bar', data: topProducts.map((i) => i.sales) }]
+                    });
+
+                    this.statusChart.setOption({
+                        title: { text: '订单状态占比', left: 'center' },
+                        tooltip: {},
+                        series: [{
+                            type: 'pie',
+                            radius: '60%',
+                            data: statusRatio.map((i) => ({ name: i.status, value: i.count }))
+                        }]
+                    });
+
+                    this.categoryChart.setOption({
+                        title: { text: '分类销售额占比', left: 'center' },
+                        tooltip: {},
+                        series: [{
+                            type: 'pie',
+                            radius: '60%',
+                            data: categorySales.map((i) => ({ name: i.category, value: i.amount }))
+                        }]
+                    });
+
+                    this.monthlyChart.setOption({
+                        title: { text: '月度订单数量', left: 'center' },
+                        tooltip: {},
+                        xAxis: { type: 'category', data: monthlyOrders.map((i) => i.month) },
+                        yAxis: { type: 'value' },
+                        series: [{ type: 'bar', data: monthlyOrders.map((i) => i.count) }]
+                    });
+                }).catch((err) => {
+                    this.showNotice(this.readError(err), 'error');
+                });
+            },
+            loadLowStock() {
+                axios.get('/api/products/low-stock', {
+                    params: { threshold: this.lowThreshold || 10 }
+                }).then((res) => {
+                    this.lowStockProducts = res.data || [];
+                    this.showNotice('已查询到 ' + this.lowStockProducts.length + ' 个低库存商品', 'success');
+                }).catch((err) => {
+                    this.showNotice(this.readError(err), 'error');
+                });
+            },
+            genAi() {
+                this.aiText = '生成中...';
+                axios.get('/api/ai/merchant', { params: { threshold: this.lowThreshold || 10 } }).then((res) => {
+                    if (!res.data.success) {
+                        this.aiText = res.data.message || '生成失败';
+                        return;
+                    }
+                    const d = res.data.data || {};
+                    if (d.raw) {
+                        this.aiText = d.raw;
+                        return;
+                    }
+                    // fallback 结构化
+                    const lines = [];
+                    if (d.summary) lines.push(d.summary);
+                    if (d.actions && d.actions.length) {
+                        d.actions.forEach((a, idx) => {
+                            lines.push('');
+                            lines.push((idx + 1) + '. ' + a.title + '（优先级：' + a.priority + '）');
+                            if (a.reason) lines.push('原因：' + a.reason);
+                            if (a.targetProducts && a.targetProducts.length) lines.push('涉及：' + a.targetProducts.join('、'));
+                            if (a.steps && a.steps.length) lines.push('步骤：' + a.steps.join('；'));
+                        });
+                    }
+                    this.aiText = lines.join('\n');
+                }).catch((err) => {
+                    this.aiText = this.readError(err);
+                });
+            },
+            showNotice(message, type) {
+                if (this.notice.timer) clearTimeout(this.notice.timer);
+                this.notice.message = message;
+                this.notice.type = type || 'success';
+                this.notice.show = true;
+                this.notice.timer = setTimeout(() => { this.notice.show = false; }, 1800);
+            },
+            readError(err) {
+                if (err && err.response && err.response.data && err.response.data.message) {
+                    return err.response.data.message;
+                }
+                return '请求失败，请稍后重试';
+            },
+            logout() {
+                axios.post('/api/logout').then(() => {
+                    window.location.href = '/index.html';
+                });
+            }
+        }
+    });
+</script>
+</body>
+</html>

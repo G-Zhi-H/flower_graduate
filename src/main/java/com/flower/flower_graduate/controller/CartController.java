@@ -27,18 +27,47 @@ public class CartController {
                                    HttpSession session) {
         Map<String, Object> result = new HashMap<>();
         Integer userId = (Integer) session.getAttribute("userId");
+        String role = String.valueOf(session.getAttribute("role"));
 
         if (userId == null) {
             result.put("success", false);
             result.put("message", "请先登录");
             return result;
         }
+        if (!"client".equals(role)) {
+            result.put("success", false);
+            result.put("message", "仅普通用户可使用购物车");
+            return result;
+        }
+
+        Product product = productMapper.findById(productId);
+        if (product == null) {
+            result.put("success", false);
+            result.put("message", "商品不存在");
+            return result;
+        }
+        if (quantity == null || quantity <= 0) {
+            result.put("success", false);
+            result.put("message", "数量必须大于0");
+            return result;
+        }
 
         Cart cart = new Cart();
-        cart.setUserId(userId);
-        cart.setProductId(productId);
-        cart.setQuantity(quantity);
-        cartMapper.insert(cart);
+        Cart exists = cartMapper.findByUserIdAndProductId(userId, productId);
+        int currentQuantity = exists == null ? 0 : exists.getQuantity();
+        if (currentQuantity + quantity > product.getStock()) {
+            result.put("success", false);
+            result.put("message", "添加失败，库存不足");
+            return result;
+        }
+        if (exists != null) {
+            cartMapper.increaseQuantity(exists.getId(), quantity);
+        } else {
+            cart.setUserId(userId);
+            cart.setProductId(productId);
+            cart.setQuantity(quantity);
+            cartMapper.insert(cart);
+        }
 
         result.put("success", true);
         result.put("message", "添加成功");
@@ -50,10 +79,16 @@ public class CartController {
     public Map<String, Object> list(HttpSession session) {
         Map<String, Object> result = new HashMap<>();
         Integer userId = (Integer) session.getAttribute("userId");
+        String role = String.valueOf(session.getAttribute("role"));
 
         if (userId == null) {
             result.put("success", false);
             result.put("message", "请先登录");
+            return result;
+        }
+        if (!"client".equals(role)) {
+            result.put("success", false);
+            result.put("message", "仅普通用户可使用购物车");
             return result;
         }
 
@@ -84,10 +119,16 @@ public class CartController {
     public Map<String, Object> delete(@PathVariable Integer cartId, HttpSession session) {
         Map<String, Object> result = new HashMap<>();
         Integer userId = (Integer) session.getAttribute("userId");
+        String role = String.valueOf(session.getAttribute("role"));
 
         if (userId == null) {
             result.put("success", false);
             result.put("message", "请先登录");
+            return result;
+        }
+        if (!"client".equals(role)) {
+            result.put("success", false);
+            result.put("message", "仅普通用户可使用购物车");
             return result;
         }
 

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>客户端 - 我的订单</title>
+    <script src="https://cdn.jsdelivr.net/npm/vue@2/dist/vue.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    <style>
+        body { margin:0; font-family: Arial, sans-serif; background:#f7f9fc; }
+        .container { max-width: 1000px; margin: 0 auto; padding:20px; }
+        .top,.card { background:#fff; border-radius:10px; box-shadow:0 2px 12px rgba(0,0,0,.06); padding:16px; margin-bottom:16px; }
+        .row { display:flex; gap:10px; align-items:center; justify-content:space-between; }
+        .btn { border:0; border-radius:6px; padding:8px 12px; cursor:pointer; color:#fff; background:#2563eb; }
+        .btn.gray { background:#6b7280; }
+        .list { list-style:none; margin:0; padding:0; }
+        .list li { border-bottom:1px solid #e5e7eb; padding:12px 0; display:flex; justify-content:space-between; align-items:center; gap:10px; }
+        .tag { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; }
+        .tag.pending { background:#fef3c7; color:#92400e; }
+        .tag.paid { background:#dbeafe; color:#1d4ed8; }
+    </style>
+</head>
+<body>
+<div id="app" class="container">
+    <div class="top row">
+        <div>客户端 - 我的订单（{{ username }}）</div>
+        <div>
+            <button class="btn gray" @click="goProducts">商品页</button>
+            <button class="btn gray" @click="logout">退出</button>
+        </div>
+    </div>
+    <div class="card">
+        <ul class="list">
+            <li v-for="o in orders" :key="o.id">
+                <div>
+                    <div><strong>订单#{{ o.id }}</strong> | 金额 {{ o.totalAmount }}</div>
+                    <div style="color:#6b7280;font-size:13px;">{{ formatItems(o.items) }}</div>
+                </div>
+                <div>
+                    <span class="tag" :class="o.status">{{ o.statusZh }}</span>
+                    <button class="btn" v-if="o.status==='pending'" @click="goPay(o.id)">去支付</button>
+                </div>
+            </li>
+        </ul>
+    </div>
+</div>
+<script>
+axios.defaults.withCredentials=true;
+new Vue({
+  el:'#app', data:{username:'',orders:[]}, mounted(){this.check();},
+  methods:{
+    check(){axios.get('/api/currentUser').then(r=>{if(!r.data.loggedIn){location.href='/index.html';return;} if(r.data.role==='merchant'){location.href='/orders.html';return;} this.username=r.data.username; this.load();});},
+    load(){axios.get('/api/order/list').then(r=>{const all=(r.data.orders||[]); this.orders=all.filter(o=>o.status==='pending'||o.status==='paid');});},
+    formatItems(items){return (items||[]).map(i=>i.productName+' x '+i.quantity).join('，') || '无明细';},
+    goPay(id){location.href='/payment.html?orderId='+id;},
+    goProducts(){location.href='/client-products.html';},
+    logout(){axios.post('/api/logout').then(()=>location.href='/index.html');}
+  }
+});
+</script>
+</body>
+</html>

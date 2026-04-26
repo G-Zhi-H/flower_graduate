@@ -16,6 +16,33 @@ public class LoginController {
     @Autowired
     private UserMapper userMapper;
 
+    @PostMapping("/register")
+    public Map<String, Object> register(@RequestParam String username,
+                                        @RequestParam String password) {
+        Map<String, Object> result = new HashMap<>();
+        if (username == null || username.trim().isEmpty() || password == null || password.trim().isEmpty()) {
+            result.put("success", false);
+            result.put("message", "用户名和密码不能为空");
+            return result;
+        }
+
+        User exists = userMapper.findByUsername(username.trim());
+        if (exists != null) {
+            result.put("success", false);
+            result.put("message", "用户名已存在");
+            return result;
+        }
+
+        User user = new User();
+        user.setUsername(username.trim());
+        user.setPassword(password.trim());
+        user.setRole("client");
+        userMapper.insert(user);
+        result.put("success", true);
+        result.put("message", "注册成功");
+        return result;
+    }
+
     @PostMapping("/login")
     public Map<String, Object> login(@RequestParam String username,
                                      @RequestParam String password,
@@ -24,12 +51,15 @@ public class LoginController {
         User user = userMapper.login(username, password);
 
         if (user != null) {
+            String role = (user.getRole() == null || user.getRole().trim().isEmpty()) ? "client" : user.getRole();
             session.setAttribute("userId", user.getId());
             session.setAttribute("username", user.getUsername());
+            session.setAttribute("role", role);
             result.put("success", true);
             result.put("message", "登录成功");
             result.put("userId", user.getId());
             result.put("username", user.getUsername());
+            result.put("role", role);
         } else {
             result.put("success", false);
             result.put("message", "用户名或密码错误");
@@ -54,6 +84,7 @@ public class LoginController {
             result.put("loggedIn", true);
             result.put("userId", userId);
             result.put("username", session.getAttribute("username"));
+            result.put("role", session.getAttribute("role"));
         } else {
             result.put("loggedIn", false);
         }

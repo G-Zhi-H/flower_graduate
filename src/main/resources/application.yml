@@ -4,6 +4,9 @@ spring:
     username: root
     password: root
     driver-class-name: com.mysql.cj.jdbc.Driver
+  sql:
+    init:
+      mode: always
 
 mybatis:
   mapper-locations: classpath:mapper/*.xml
@@ -12,4 +15,14 @@ mybatis:
     map-underscore-to-camel-case: true
 
 server:
-  port: 8080
+  port: 8081
+  servlet:
+    session:
+      timeout: 2h
+
+ai:
+  enabled: true
+  # OpenAI 兼容接口（可替换为 DeepSeek/通义/其他网关）
+  base-url: https://burn.hair/v1
+  model: gpt-4o-mini
+  api-key: sk-Ue8n5Dnqec2YTvHaA3625c0bB36a4081Bb6657E0EeFbAd85

@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>客户端 - 商品页</title>
+    <script src="https://cdn.jsdelivr.net/npm/vue@2/dist/vue.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    <style>
+        body { margin: 0; font-family: Arial, sans-serif; background: #f7f9fc; }
+        .container { max-width: 1180px; margin: 0 auto; padding: 20px; }
+        .top { background: #fff; border-radius: 10px; padding: 14px 16px; box-shadow: 0 2px 12px rgba(0,0,0,.06); display: flex; justify-content: space-between; align-items: center; }
+        .card { margin-top: 16px; background: #fff; border-radius: 10px; padding: 16px; box-shadow: 0 2px 12px rgba(0,0,0,.06); }
+        .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+        .input,.select { border: 1px solid #d1d5db; border-radius: 6px; padding: 8px; }
+        .btn { border: 0; border-radius: 6px; padding: 8px 12px; background: #2563eb; color: #fff; cursor: pointer; }
+        .btn.gray { background: #6b7280; }
+        .grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 12px; }
+        .item { border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px; }
+        .cover { width: 100%; height: 180px; object-fit: cover; border-radius: 8px; cursor: pointer; }
+        .price { color: #dc2626; font-weight: 700; font-size: 18px; margin-top: 8px; }
+        .desc { color: #6b7280; font-size: 13px; min-height: 34px; margin-top: 6px; }
+        .pager { display: flex; justify-content: center; align-items: center; gap: 8px; margin-top: 14px; }
+    </style>
+</head>
+<body>
+<div id="app" class="container">
+    <div class="top">
+        <div>客户端 - 商品页（{{ username }}）</div>
+        <div class="row">
+            <button class="btn" @click="goCart">购物车</button>
+            <button class="btn gray" @click="logout">退出</button>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="row">
+            <input class="input" v-model.trim="category" placeholder="分类筛选">
+            <select class="select" v-model.number="size" @change="changeSize">
+                <option :value="6">每页 6 条</option>
+                <option :value="9">每页 9 条</option>
+                <option :value="12">每页 12 条</option>
+            </select>
+            <button class="btn" @click="search">查询</button>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="grid">
+            <div class="item" v-for="p in products" :key="p.id">
+                <img class="cover" :src="p.imageUrl || 'https://picsum.photos/200/120?c=' + p.id" @click="toDetail(p.id)" alt="商品">
+                <div><strong>{{ p.name }}</strong></div>
+                <div>{{ p.category }}</div>
+                <div class="desc">{{ p.description || '暂无组合描述' }}</div>
+                <div class="price">￥{{ p.price }}</div>
+                <div>库存：{{ p.stock }}</div>
+            </div>
+        </div>
+        <div class="pager">
+            <button class="btn gray" :disabled="page<=1" @click="goPage(page-1)">上一页</button>
+            <span>第 {{ page }} / {{ totalPages || 1 }} 页</span>
+            <button class="btn gray" :disabled="page>=totalPages" @click="goPage(page+1)">下一页</button>
+        </div>
+    </div>
+</div>
+
+<script>
+axios.defaults.withCredentials = true;
+new Vue({
+  el:'#app',
+  data:{ username:'', category:'', page:1, size:6, totalPages:1, products:[] },
+  mounted(){ this.checkLogin(); },
+  methods:{
+    checkLogin(){
+      axios.get('/api/currentUser').then(r=>{
+        if(!r.data.loggedIn){ location.href='/index.html'; return; }
+        if(r.data.role==='merchant'){ location.href='/products.html'; return; }
+        this.username=r.data.username; this.loadProducts();
+      });
+    },
+    loadProducts(){
+      axios.get('/api/products/page',{params:{page:this.page,size:this.size,category:this.category||null}}).then(r=>{
+        this.products=r.data.records||[]; this.totalPages=r.data.totalPages||1;
+      });
+    },
+    search(){ this.page=1; this.loadProducts(); },
+    changeSize(){ this.page=1; this.loadProducts(); },
+    goPage(p){ if(p<1||p>this.totalPages)return; this.page=p; this.loadProducts(); },
+    toDetail(id){ location.href='/product-detail.html?id='+id; },
+    goCart(){ location.href='/client-cart.html'; },
+    logout(){ axios.post('/api/logout').then(()=>location.href='/index.html'); }
+  }
+});
+</script>
+</body>
+</html>

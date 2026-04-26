@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>客户端 - 购物车</title>
+    <script src="https://cdn.jsdelivr.net/npm/vue@2/dist/vue.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    <style>
+        body { margin: 0; font-family: Arial, sans-serif; background: #f7f9fc; }
+        .container { max-width: 1000px; margin: 0 auto; padding: 20px; }
+        .top,.card { background: #fff; border-radius: 10px; box-shadow: 0 2px 12px rgba(0,0,0,.06); padding: 16px; margin-bottom: 16px; }
+        .row { display: flex; gap: 10px; align-items: center; }
+        .btn { border: 0; border-radius: 6px; padding: 8px 12px; background: #2563eb; color:#fff; cursor:pointer; }
+        .btn.gray { background:#6b7280; }
+        .table { width:100%; border-collapse: collapse; }
+        .table th,.table td { border-bottom:1px solid #e5e7eb; padding:10px 8px; text-align:left; }
+    </style>
+</head>
+<body>
+<div id="app" class="container">
+    <div class="top row" style="justify-content:space-between;">
+        <div>客户端 - 购物车（{{ username }}）</div>
+        <div class="row">
+            <button class="btn gray" @click="goProducts">商品页</button>
+            <button class="btn gray" @click="logout">退出</button>
+        </div>
+    </div>
+    <div class="card">
+        <div class="row" style="justify-content:space-between;">
+            <strong>购物车</strong>
+            <button class="btn" @click="createOrder">提交订单</button>
+        </div>
+        <table class="table">
+            <thead><tr><th>名称</th><th>数量</th><th>单价</th><th>总价</th><th>操作</th></tr></thead>
+            <tbody>
+            <tr v-for="i in items" :key="i.cartId">
+                <td>{{ i.productName }}</td><td>{{ i.quantity }}</td><td>{{ i.price }}</td><td>{{ i.total }}</td>
+                <td><button class="btn gray" @click="remove(i.cartId)">删除</button></td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+<script>
+axios.defaults.withCredentials=true;
+new Vue({
+  el:'#app', data:{username:'',items:[]}, mounted(){this.check();},
+  methods:{
+    check(){axios.get('/api/currentUser').then(r=>{if(!r.data.loggedIn){location.href='/index.html';return;} if(r.data.role==='merchant'){location.href='/cart.html';return;} this.username=r.data.username; this.load();});},
+    load(){axios.get('/api/cart/list').then(r=>{this.items=r.data.success?(r.data.items||[]):[];});},
+    remove(id){axios.delete('/api/cart/delete/'+id).then(()=>this.load());},
+    createOrder(){axios.post('/api/order/create').then(r=>{if(r.data.success){location.href='/client-orders.html';}});},
+    goProducts(){location.href='/client-products.html';},
+    logout(){axios.post('/api/logout').then(()=>location.href='/index.html');}
+  }
+});
+</script>
+</body>
+</html>

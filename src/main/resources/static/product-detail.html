@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>鲜花商城 - 商品详情</title>
+    <script src="https://cdn.jsdelivr.net/npm/vue@2/dist/vue.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    <style>
+        body { margin: 0; font-family: Arial, sans-serif; background: #f3f5f9; color: #1f2937; }
+        .container { max-width: 980px; margin: 30px auto; padding: 0 16px; }
+        .card { background: #fff; border-radius: 10px; box-shadow: 0 2px 12px rgba(0,0,0,.06); padding: 18px; }
+        .layout { display: grid; grid-template-columns: 360px 1fr; gap: 20px; }
+        .cover { width: 100%; height: 280px; object-fit: cover; border-radius: 8px; }
+        .name { font-size: 22px; font-weight: 700; }
+        .desc { color: #6b7280; margin: 10px 0; }
+        .price { color: #dc2626; font-size: 26px; font-weight: 700; margin: 8px 0; }
+        .row { display: flex; gap: 10px; align-items: center; margin: 10px 0; flex-wrap: wrap; }
+        .input, .select { border: 1px solid #d1d5db; border-radius: 6px; padding: 8px; }
+        .btn { border: 0; border-radius: 6px; padding: 10px 14px; cursor: pointer; color: #fff; background: #2563eb; }
+        .btn.gray { background: #6b7280; }
+        .btn.red { background: #dc2626; }
+        .notice { position: fixed; top: 18px; right: 20px; min-width: 260px; max-width: 360px; padding: 10px 12px; border-radius: 8px; color: #fff; box-shadow: 0 8px 18px rgba(0,0,0,.15); z-index: 9999; }
+        .notice.success { background: #16a34a; }
+        .notice.error { background: #dc2626; }
+        .notice-actions { margin-top: 8px; display: flex; gap: 8px; }
+        .notice-actions button { border: 0; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+        .ai-box { margin-top: 14px; padding: 12px; border: 1px dashed #c7d2fe; border-radius: 10px; background: #eef2ff; }
+        .ai-title { font-weight: 700; margin-bottom: 8px; }
+        .ai-text { white-space: pre-wrap; font-size: 13px; color: #1f2937; }
+        .ai-status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #4b5563; }
+        .ai-dot { width: 8px; height: 8px; border-radius: 999px; background: #9ca3af; }
+        .ai-dot.ok { background: #16a34a; }
+        .ai-dot.bad { background: #dc2626; }
+    </style>
+</head>
+<body>
+<div id="app">
+    <div v-if="notice.show" class="notice" :class="notice.type">
+        <div>{{ notice.message }}</div>
+        <div class="notice-actions" v-if="notice.showActions">
+            <button @click="goProducts">返回商品页</button>
+            <button @click="goCart">前往购物车</button>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="card" v-if="product">
+            <div class="layout">
+                <div>
+                    <img class="cover" :src="product.imageUrl || 'https://picsum.photos/200/120?detail=' + product.id" alt="商品图片">
+                </div>
+                <div>
+                    <div class="name">{{ product.name }}</div>
+                    <div>分类：{{ product.category }}</div>
+                    <div class="desc">组合描述：{{ product.description || '暂无描述' }}</div>
+                    <div class="price">￥{{ product.price }}</div>
+                    <div>库存：{{ product.stock }}</div>
+
+                    <div class="row">
+                        <span>数量：</span>
+                        <select class="select" v-model.number="quantity">
+                            <option v-for="i in quantityOptions" :key="i" :value="i">{{ i }}</option>
+                        </select>
+                    </div>
+
+                    <div class="row">
+                        <button class="btn red" @click="buyNow">立即购买</button>
+                        <button class="btn" @click="addToCart">加入购物车</button>
+                        <button class="btn gray" @click="genAi">AI推荐/寄语</button>
+                        <button class="btn gray" @click="goProducts">返回商品页</button>
+                    </div>
+                    <div class="ai-status">
+                        <span class="ai-dot" :class="aiStatus.configured ? 'ok' : 'bad'"></span>
+                        {{ aiStatus.text }}
+                    </div>
+
+                    <div class="ai-box" v-if="aiText">
+                        <div class="ai-title">AI 导购建议</div>
+                        <div class="ai-text">{{ aiText }}</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    axios.defaults.withCredentials = true;
+    new Vue({
+        el: '#app',
+        data: {
+            product: null,
+            quantity: 1,
+            quantityOptions: [1],
+            role: 'client',
+            aiText: '',
+            aiStatus: { configured: false, text: 'AI状态检测中...' },
+            notice: { show: false, type: 'success', message: '', showActions: false, timer: null }
+        },
+        mounted() {
+            axios.get('/api/currentUser').then((res) => {
+                if (!res.data.loggedIn) {
+                    window.location.href = '/index.html';
+                    return;
+                }
+                this.role = res.data.role || 'client';
+                this.loadAiStatus();
+                const id = new URLSearchParams(window.location.search).get('id');
+                this.loadDetail(id);
+            });
+        },
+        methods: {
+            loadAiStatus() {
+                axios.get('/api/ai/status').then((res) => {
+                    if (!res.data.success || !res.data.data) {
+                        this.aiStatus = { configured: false, text: 'AI状态获取失败' };
+                        return;
+                    }
+                    const d = res.data.data;
+                    if (d.configured) {
+                        this.aiStatus = { configured: true, text: 'AI已连接（' + (d.model || 'unknown') + '）' };
+                    } else {
+                        this.aiStatus = { configured: false, text: '未连接AI（将使用规则建议）' };
+                    }
+                }).catch(() => {
+                    this.aiStatus = { configured: false, text: 'AI状态获取失败' };
+                });
+            },
+            loadDetail(id) {
+                axios.get('/api/products/' + id).then((res) => {
+                    if (!res.data.success) {
+                        this.showNotice(res.data.message || '商品不存在', 'error', false);
+                        return;
+                    }
+                    this.product = res.data.data;
+                    const maxCount = Math.max(1, Math.min(10, Number(this.product.stock) || 1));
+                    this.quantityOptions = Array.from({ length: maxCount }, (_, idx) => idx + 1);
+                    this.quantity = 1;
+                }).catch(() => this.showNotice('加载商品详情失败', 'error', false));
+            },
+            addToCart() {
+                axios.post('/api/cart/add', null, {
+                    params: { productId: this.product.id, quantity: this.quantity }
+                }).then((res) => {
+                    this.showNotice(res.data.message, res.data.success ? 'success' : 'error', !!res.data.success);
+                }).catch((err) => this.showNotice(this.readError(err), 'error', false));
+            },
+            buyNow() {
+                axios.post('/api/order/buyNow', null, {
+                    params: { productId: this.product.id, quantity: this.quantity }
+                }).then((res) => {
+                    if (res.data.success) {
+                        window.location.href = this.role === 'merchant' ? '/orders.html' : '/client-orders.html';
+                    } else {
+                        this.showNotice(res.data.message, 'error', false);
+                    }
+                }).catch((err) => this.showNotice(this.readError(err), 'error', false));
+            },
+            genAi() {
+                if (this.role !== 'client') {
+                    this.aiText = '商家端请到数据大屏查看经营建议。';
+                    return;
+                }
+                this.aiText = '生成中...';
+                axios.get('/api/ai/client', { params: { productId: this.product.id } }).then((res) => {
+                    if (!res.data.success) {
+                        this.aiText = res.data.message || '生成失败';
+                        return;
+                    }
+                    const d = res.data.data || {};
+                    if (d.raw) {
+                        this.aiText = d.raw;
+                        return;
+                    }
+                    // fallback 结构化
+                    const lines = [];
+                    if (d.buyAdvice) lines.push('购买建议：' + d.buyAdvice);
+                    if (d.reasons && d.reasons.length) lines.push('理由：' + d.reasons.join('；'));
+                    if (d.greeting) lines.push('寄语：' + d.greeting);
+                    if (d.upsell && d.upsell.length) lines.push('加购建议：' + d.upsell.join('；'));
+                    this.aiText = lines.join('\n');
+                }).catch((err) => {
+                    this.aiText = this.readError(err);
+                });
+            },
+            showNotice(message, type, showActions) {
+                if (this.notice.timer) clearTimeout(this.notice.timer);
+                this.notice.message = message;
+                this.notice.type = type || 'success';
+                this.notice.showActions = !!showActions;
+                this.notice.show = true;
+                this.notice.timer = setTimeout(() => {
+                    this.notice.show = false;
+                    this.notice.showActions = false;
+                }, 2200);
+            },
+            readError(err) {
+                if (err && err.response && err.response.data && err.response.data.message) {
+                    return err.response.data.message;
+                }
+                return '请求失败，请稍后重试';
+            },
+            goProducts() { window.location.href = this.role === 'merchant' ? '/products.html' : '/client-products.html'; },
+            goCart() { window.location.href = this.role === 'merchant' ? '/cart.html' : '/client-cart.html'; }
+        }
+    });
+</script>
+</body>
+</html>

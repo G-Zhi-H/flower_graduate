@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>鲜花商城 - 订单支付</title>
+    <script src="https://cdn.jsdelivr.net/npm/vue@2/dist/vue.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    <style>
+        body { margin: 0; font-family: Arial, sans-serif; background: #f3f5f9; color: #1f2937; }
+        .container { max-width: 700px; margin: 30px auto; padding: 0 16px; }
+        .card { background: #fff; border-radius: 10px; box-shadow: 0 2px 12px rgba(0,0,0,.06); padding: 18px; }
+        .title { font-size: 20px; font-weight: 700; margin-bottom: 12px; }
+        .item { margin-bottom: 10px; }
+        .label { display: block; margin-bottom: 6px; color: #6b7280; }
+        .input { width: 100%; box-sizing: border-box; border: 1px solid #d1d5db; border-radius: 6px; padding: 10px; }
+        .row { display: flex; gap: 10px; margin-top: 12px; }
+        .btn { border: 0; border-radius: 6px; padding: 10px 14px; cursor: pointer; color: #fff; background: #2563eb; }
+        .btn.gray { background: #6b7280; }
+        .notice { margin-top: 12px; color: #dc2626; }
+    </style>
+</head>
+<body>
+<div id="app" class="container">
+    <div class="card">
+        <div class="title">订单支付</div>
+        <div class="item">订单号：{{ orderId }}</div>
+        <div class="item">订单金额：{{ order.totalAmount || '-' }}</div>
+        <div class="item">当前状态：{{ order.statusZh || '-' }}</div>
+
+        <div class="item">
+            <label class="label">收货人姓名</label>
+            <input class="input" v-model.trim="form.receiverName" placeholder="请输入收货人姓名">
+        </div>
+        <div class="item">
+            <label class="label">联系电话</label>
+            <input class="input" v-model.trim="form.receiverPhone" placeholder="请输入11位手机号">
+        </div>
+        <div class="item">
+            <label class="label">送货地址</label>
+            <input class="input" v-model.trim="form.deliveryAddress" placeholder="请输入送货地址">
+        </div>
+        <div class="item">
+            <label class="label">配送时间</label>
+            <input class="input" type="datetime-local" v-model="form.deliveryTime">
+        </div>
+
+        <div class="row">
+            <button class="btn" @click="submitPay">确认支付</button>
+            <button class="btn gray" @click="goOrders">返回订单页</button>
+        </div>
+        <div class="notice">{{ msg }}</div>
+    </div>
+</div>
+
+<script>
+    axios.defaults.withCredentials = true;
+    new Vue({
+        el: '#app',
+        data: {
+            orderId: '',
+            order: {},
+            role: 'client',
+            msg: '',
+            form: {
+                receiverName: '',
+                receiverPhone: '',
+                deliveryAddress: '',
+                deliveryTime: ''
+            }
+        },
+        mounted() {
+            axios.get('/api/currentUser').then((res) => {
+                if (!res.data.loggedIn) {
+                    window.location.href = '/index.html';
+                    return;
+                }
+                this.role = res.data.role || 'client';
+                this.orderId = new URLSearchParams(window.location.search).get('orderId');
+                this.loadOrder();
+            });
+        },
+        methods: {
+            loadOrder() {
+                axios.get('/api/order/list').then((res) => {
+                    if (!res.data.success) {
+                        this.msg = res.data.message || '加载订单失败';
+                        return;
+                    }
+                    const list = res.data.orders || [];
+                    const target = list.find((o) => String(o.id) === String(this.orderId));
+                    if (!target) {
+                        this.msg = '订单不存在';
+                        return;
+                    }
+                    this.order = target;
+                    this.form.receiverName = target.receiverName || '';
+                    this.form.receiverPhone = target.receiverPhone || '';
+                    this.form.deliveryAddress = target.deliveryAddress || '';
+                    this.form.deliveryTime = this.toInputDateTime(target.deliveryTime);
+                });
+            },
+            submitPay() {
+                this.msg = '';
+                axios.post('/api/order/saveDelivery', null, {
+                    params: {
+                        orderId: this.orderId,
+                        receiverName: this.form.receiverName,
+                        receiverPhone: this.form.receiverPhone,
+                        deliveryAddress: this.form.deliveryAddress,
+                        deliveryTime: this.form.deliveryTime
+                    }
+                }).then((saveRes) => {
+                    if (!saveRes.data.success) {
+                        this.msg = saveRes.data.message;
+                        return;
+                    }
+                    return axios.post('/api/order/pay', null, {
+                        params: { orderId: this.orderId }
+                    }).then((payRes) => {
+                        this.msg = payRes.data.message;
+                        if (payRes.data.success) {
+                            setTimeout(() => this.goOrders(), 1000);
+                        }
+                    });
+                }).catch((err) => {
+                    this.msg = this.readError(err);
+                });
+            },
+            readError(err) {
+                if (err && err.response && err.response.data && err.response.data.message) {
+                    return err.response.data.message;
+                }
+                return '请求失败，请稍后重试';
+            },
+            toInputDateTime(value) {
+                if (!value) return '';
+                const s = String(value).replace(' ', 'T');
+                return s.length >= 16 ? s.substring(0, 16) : s;
+            },
+            goOrders() {
+                window.location.href = this.role === 'merchant' ? '/orders.html' : '/client-orders.html';
+            }
+        }
+    });
+</script>
+</body>
+</html>

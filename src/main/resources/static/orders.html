@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>鲜花商城 - 订单</title>
+    <script src="https://cdn.jsdelivr.net/npm/vue@2/dist/vue.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    <style>
+        body { margin: 0; font-family: Arial, sans-serif; background: #f3f5f9; color: #1f2937; }
+        .layout { display: flex; min-height: 100vh; }
+        .sidebar { width: 220px; background: #111827; color: #e5e7eb; padding: 20px 14px; box-sizing: border-box; }
+        .brand { font-size: 18px; font-weight: 700; margin-bottom: 20px; }
+        .menu a { display: block; padding: 10px 12px; border-radius: 8px; color: #d1d5db; text-decoration: none; margin-bottom: 8px; }
+        .menu a.active { background: #2563eb; color: #fff; }
+        .main { flex: 1; padding: 20px; }
+        .header { background: #fff; border-radius: 10px; box-shadow: 0 2px 12px rgba(0,0,0,.06); padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; }
+        .container { margin-top: 16px; }
+        .card { background: #fff; border-radius: 10px; box-shadow: 0 2px 12px rgba(0,0,0,.06); padding: 16px; margin-bottom: 16px; }
+        .top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .btn { border: none; border-radius: 6px; background: #2563eb; color: #fff; padding: 8px 12px; cursor: pointer; }
+        .btn.gray { background: #6b7280; }
+        .list { margin: 8px 0 0; padding: 0; list-style: none; }
+        .list li { border-bottom: 1px solid #f0f0f0; padding: 10px 0; }
+        .order-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+        .item-title { font-weight: 600; margin-bottom: 6px; }
+        .item-sub { color: #666; font-size: 13px; }
+        .detail { margin-top: 8px; padding: 10px; background: #f8fafc; border: 1px solid #e5e7eb; border-radius: 8px; }
+        .kv { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; font-size: 13px; color: #374151; }
+        .kv span { color: #6b7280; margin-right: 6px; }
+        .table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        .table th, .table td { border-bottom: 1px solid #e5e7eb; padding: 8px 6px; text-align: left; font-size: 13px; }
+        .table th { background: #eef2ff; }
+        .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+        .select { border: 1px solid #ddd; border-radius: 6px; padding: 6px; }
+        .tag { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; }
+        .tag.pending { background: #fef3c7; color: #92400e; }
+        .tag.paid { background: #dbeafe; color: #1d4ed8; }
+        .tag.shipped { background: #ede9fe; color: #6d28d9; }
+        .tag.completed { background: #dcfce7; color: #166534; }
+        .tag.rejected { background: #fee2e2; color: #b91c1c; }
+        .notice { position: fixed; top: 18px; right: 20px; min-width: 200px; max-width: 340px; padding: 10px 12px; border-radius: 8px; color: #fff; box-shadow: 0 8px 18px rgba(0,0,0,.15); z-index: 9999; }
+        .notice.success { background: #16a34a; }
+        .notice.error { background: #dc2626; }
+    </style>
+</head>
+<body>
+<div id="app" class="layout">
+    <div v-if="notice.show" class="notice" :class="notice.type">{{ notice.message }}</div>
+    <aside class="sidebar">
+        <div class="brand">鲜花商城后台</div>
+        <nav class="menu">
+            <a href="/products.html">商品管理</a>
+            <a class="active" href="/orders.html">所有订单</a>
+            <a href="/dashboard.html">库存/统计</a>
+        </nav>
+    </aside>
+    <main class="main">
+        <div class="header">
+            <div>所有订单</div>
+            <div class="row" style="margin-top:0;">
+                <span>当前用户：{{ username }}</span>
+                <button class="btn gray" @click="logout">退出登录</button>
+            </div>
+        </div>
+
+        <div class="container">
+            <div class="card">
+                <div class="top">
+                    <strong>订单列表（全部用户）</strong>
+                    <button class="btn" @click="loadOrders">刷新订单</button>
+                </div>
+                <ul class="list">
+                    <li v-for="order in orders" :key="order.id">
+                        <div class="order-head">
+                            <div class="item-title">订单 #{{ order.id }} | 用户ID {{ order.userId }} | 金额 {{ order.totalAmount }}</div>
+                            <div class="row" style="margin-top:0;">
+                                <span class="tag" :class="order.status">{{ order.statusZh }}</span>
+                                <button class="btn gray" @click="toggle(order.id)">{{ expanded[order.id] ? '收起' : '详情' }}</button>
+                            </div>
+                        </div>
+                        <div class="item-sub">
+                            商品：{{ formatItems(order.items) }}
+                        </div>
+                        <div class="detail" v-if="expanded[order.id]">
+                            <div class="kv">
+                                <div><span>收货人</span>{{ order.receiverName || '-' }}</div>
+                                <div><span>电话</span>{{ order.receiverPhone || '-' }}</div>
+                                <div style="grid-column: 1 / span 2;"><span>地址</span>{{ order.deliveryAddress || '-' }}</div>
+                                <div><span>配送时间</span>{{ formatTime(order.deliveryTime) || '-' }}</div>
+                                <div><span>创建时间</span>{{ formatTime(order.createTime) || '-' }}</div>
+                            </div>
+                            <table class="table" v-if="order.items && order.items.length">
+                                <thead>
+                                <tr><th>商品</th><th>数量</th><th>单价</th></tr>
+                                </thead>
+                                <tbody>
+                                <tr v-for="it in order.items" :key="it.productName + it.quantity">
+                                    <td>{{ it.productName }}</td>
+                                    <td>{{ it.quantity }}</td>
+                                    <td>{{ it.price }}</td>
+                                </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </li>
+                    <li v-if="orders.length===0">暂无订单</li>
+                </ul>
+            </div>
+        </div>
+    </main>
+</div>
+
+<script>
+    axios.defaults.withCredentials = true;
+    new Vue({
+        el: '#app',
+        data: {
+            username: '',
+            orders: [],
+            statusMap: {},
+            expanded: {},
+            notice: { show: false, type: 'success', message: '', timer: null }
+        },
+        mounted() {
+            this.checkLogin();
+        },
+        methods: {
+            checkLogin() {
+                axios.get('/api/currentUser').then((res) => {
+                    if (!res.data.loggedIn) {
+                        window.location.href = '/index.html';
+                        return;
+                    }
+                    if (res.data.role !== 'merchant') {
+                        window.location.href = '/client-orders.html';
+                        return;
+                    }
+                    this.username = res.data.username;
+                    this.loadOrders();
+                });
+            },
+            loadOrders() {
+                axios.get('/api/order/all').then((res) => {
+                    if (res.data.success) {
+                        this.orders = res.data.orders || [];
+                        const map = {};
+                        this.orders.forEach((o) => { map[o.id] = o.status || 'pending'; });
+                        this.statusMap = map;
+                    } else {
+                        this.orders = [];
+                        this.statusMap = {};
+                    }
+                });
+            },
+            formatItems(items) {
+                if (!items || items.length === 0) {
+                    return '无明细';
+                }
+                return items.map((i) => i.productName + ' x ' + i.quantity).join('，');
+            },
+            toggle(id) {
+                this.$set(this.expanded, id, !this.expanded[id]);
+            },
+            formatTime(v) {
+                if (!v) return '';
+                return String(v).replace('T', ' ');
+            },
+            showNotice(message, type) {
+                if (this.notice.timer) clearTimeout(this.notice.timer);
+                this.notice.message = message;
+                this.notice.type = type || 'success';
+                this.notice.show = true;
+                this.notice.timer = setTimeout(() => { this.notice.show = false; }, 1800);
+            },
+            readError(err) {
+                if (err && err.response && err.response.data && err.response.data.message) {
+                    return err.response.data.message;
+                }
+                return '请求失败，请稍后重试';
+            },
+            logout() {
+                axios.post('/api/logout').then(() => {
+                    window.location.href = '/index.html';
+                });
+            }
+        }
+    });
+</script>
+</body>
+</html>

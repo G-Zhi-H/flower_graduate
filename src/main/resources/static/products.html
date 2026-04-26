@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>鲜花商城 - 商品列表</title>
+    <script src="https://cdn.jsdelivr.net/npm/vue@2/dist/vue.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    <style>
+        body { margin: 0; font-family: Arial, sans-serif; background: #f3f5f9; color: #1f2937; }
+        .layout { display: flex; min-height: 100vh; }
+        .sidebar { width: 220px; background: #111827; color: #e5e7eb; padding: 20px 14px; box-sizing: border-box; }
+        .brand { font-size: 18px; font-weight: 700; margin-bottom: 20px; }
+        .menu a { display: block; padding: 10px 12px; border-radius: 8px; color: #d1d5db; text-decoration: none; margin-bottom: 8px; }
+        .menu a.active { background: #2563eb; color: #fff; }
+        .main { flex: 1; padding: 20px; }
+        .header { background: #fff; border-radius: 10px; box-shadow: 0 2px 12px rgba(0,0,0,.06); padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; }
+        .container { margin-top: 16px; }
+        .card { background: #fff; border-radius: 10px; box-shadow: 0 2px 12px rgba(0,0,0,.06); padding: 16px; margin-bottom: 16px; }
+        .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+        .input, .select { border: 1px solid #d1d5db; border-radius: 6px; padding: 8px; }
+        .btn { border: none; border-radius: 6px; background: #2563eb; color: #fff; padding: 8px 12px; cursor: pointer; }
+        .btn.gray { background: #6b7280; }
+        .btn:disabled { opacity: .5; cursor: not-allowed; }
+        .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+        .item { border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px; }
+        .name { font-size: 16px; font-weight: 600; margin-bottom: 8px; }
+        .pager { display: flex; justify-content: center; align-items: center; gap: 8px; margin-top: 14px; }
+        .notice { position: fixed; top: 18px; right: 20px; min-width: 260px; max-width: 360px; padding: 10px 12px; border-radius: 8px; color: #fff; box-shadow: 0 8px 18px rgba(0,0,0,.15); z-index: 9999; }
+        .notice.success { background: #16a34a; }
+        .notice.error { background: #dc2626; }
+        .cover { width: 100%; height: 180px; object-fit: cover; border-radius: 8px; cursor: pointer; }
+        .desc { color: #6b7280; font-size: 13px; min-height: 34px; margin-top: 6px; }
+        .price { color: #dc2626; font-size: 18px; font-weight: 700; margin-top: 8px; }
+        .notice-actions { margin-top: 8px; display: flex; gap: 8px; }
+        .notice-actions button { border: 0; border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+        .mask { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 9998; display: flex; align-items: center; justify-content: center; }
+        .modal { width: 560px; max-width: calc(100vw - 28px); background: #fff; border-radius: 12px; box-shadow: 0 18px 40px rgba(0,0,0,.2); padding: 16px; }
+        .modal-title { font-size: 16px; font-weight: 700; margin-bottom: 10px; }
+        .form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .field { display: flex; flex-direction: column; gap: 6px; }
+        .label { color: #6b7280; font-size: 12px; }
+        .form .field.full { grid-column: 1 / span 2; }
+        .textarea { min-height: 80px; resize: vertical; }
+        .modal-actions { margin-top: 12px; display: flex; gap: 10px; justify-content: flex-end; }
+    </style>
+</head>
+<body>
+<div id="app" class="layout">
+    <div v-if="notice.show" class="notice" :class="notice.type">
+        <div>{{ notice.message }}</div>
+        <div class="notice-actions" v-if="notice.showActions">
+            <button @click="closeNotice">继续购物</button>
+            <button @click="goCart">前往购物车</button>
+        </div>
+    </div>
+
+    <div v-if="editor.show" class="mask" @click.self="closeEditor">
+        <div class="modal">
+            <div class="modal-title">{{ editor.isEdit ? '编辑商品' : '新增商品' }}</div>
+            <div class="form">
+                <div class="field full">
+                    <div class="label">商品名称</div>
+                    <input class="input" v-model.trim="editor.form.name" placeholder="如：红玫瑰花束">
+                </div>
+                <div class="field">
+                    <div class="label">单价</div>
+                    <input class="input" type="number" step="0.01" v-model.number="editor.form.price">
+                </div>
+                <div class="field">
+                    <div class="label">库存</div>
+                    <input class="input" type="number" v-model.number="editor.form.stock">
+                </div>
+                <div class="field">
+                    <div class="label">分类</div>
+                    <input class="input" v-model.trim="editor.form.category" placeholder="如：鲜花/礼盒/绿植">
+                </div>
+                <div class="field">
+                    <div class="label">图片URL</div>
+                    <input class="input" v-model.trim="editor.form.imageUrl" placeholder="https://...">
+                </div>
+                <div class="field full">
+                    <div class="label">组合描述</div>
+                    <textarea class="input textarea" v-model.trim="editor.form.description" placeholder="如：红玫瑰+满天星+礼盒包装..."></textarea>
+                </div>
+            </div>
+            <div class="modal-actions">
+                <button class="btn gray" @click="closeEditor">取消</button>
+                <button class="btn" @click="saveProduct">{{ editor.isEdit ? '保存修改' : '确认新增' }}</button>
+            </div>
+        </div>
+    </div>
+    <aside class="sidebar">
+        <div class="brand">鲜花商城后台</div>
+        <nav class="menu">
+            <a class="active" href="/products.html">商品管理</a>
+            <a href="/orders.html">所有订单</a>
+            <a href="/dashboard.html">库存/统计</a>
+        </nav>
+    </aside>
+
+    <main class="main">
+        <div class="header">
+            <div>商品管理（增删改）</div>
+            <div class="row">
+                <span>当前用户：{{ username }}</span>
+                <button class="btn gray" @click="logout">退出登录</button>
+            </div>
+        </div>
+
+        <div class="container">
+            <div class="card">
+                <div class="row">
+                    <button class="btn" @click="openAdd">新增商品</button>
+                    <input class="input" v-model.trim="category" placeholder="分类筛选，如 鲜花">
+                    <select class="select" v-model.number="size" @change="changeSize">
+                        <option :value="3">每页 3 条</option>
+                        <option :value="6">每页 6 条</option>
+                        <option :value="9">每页 9 条</option>
+                    </select>
+                    <button class="btn" @click="search">查询</button>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="grid">
+                    <div class="item" v-for="p in products" :key="p.id">
+                        <img class="cover" :src="p.imageUrl || 'https://picsum.photos/200/120?fallback=' + p.id" @click="toDetail(p.id)" alt="商品图片">
+                        <div class="name">{{ p.name }}</div>
+                        <div>分类：{{ p.category }}</div>
+                        <div class="desc">{{ p.description || '暂无组合描述' }}</div>
+                        <div class="price">￥{{ p.price }}</div>
+                        <div>库存：{{ p.stock }}</div>
+                        <div style="margin-top:8px;">
+                            <button class="btn" @click="openEdit(p)">编辑</button>
+                            <button class="btn gray" @click="removeProduct(p.id)">删除</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="pager">
+                    <button class="btn gray" :disabled="page<=1" @click="goPage(page-1)">上一页</button>
+                    <span>第 {{ page }} / {{ totalPages || 1 }} 页（共 {{ total }} 条）</span>
+                    <button class="btn gray" :disabled="page>=totalPages" @click="goPage(page+1)">下一页</button>
+                    <input class="input" style="width:70px;" v-model.number="jumpPage" placeholder="页码">
+                    <button class="btn" @click="goJump">跳转</button>
+                </div>
+            </div>
+        </div>
+    </main>
+</div>
+
+<script>
+    axios.defaults.withCredentials = true;
+    new Vue({
+        el: '#app',
+        data: {
+            username: '',
+            category: '',
+            page: 1,
+            size: 6,
+            total: 0,
+            totalPages: 1,
+            jumpPage: null,
+            products: [],
+            notice: { show: false, type: 'success', message: '', timer: null, showActions: false },
+            editor: { show: false, isEdit: false, form: { id: null, name: '', price: 0, stock: 0, category: '', imageUrl: '', description: '' } }
+        },
+        mounted() {
+            this.checkLogin();
+        },
+        methods: {
+            checkLogin() {
+                axios.get('/api/currentUser').then((res) => {
+                    if (!res.data.loggedIn) {
+                        window.location.href = '/index.html';
+                        return;
+                    }
+                    if (res.data.role !== 'merchant') {
+                        window.location.href = '/client-products.html';
+                        return;
+                    }
+                    this.username = res.data.username;
+                    this.loadProducts();
+                });
+            },
+            loadProducts() {
+                axios.get('/api/products/page', {
+                    params: {
+                        page: this.page,
+                        size: this.size,
+                        category: this.category || null
+                    }
+                }).then((res) => {
+                    this.products = res.data.records || [];
+                    this.total = res.data.total || 0;
+                    this.totalPages = res.data.totalPages || 1;
+                }).catch((err) => {
+                    this.showNotice(this.readError(err), 'error');
+                });
+            },
+            search() {
+                this.page = 1;
+                this.loadProducts();
+            },
+            changeSize() {
+                this.page = 1;
+                this.loadProducts();
+            },
+            goPage(target) {
+                if (target < 1 || target > this.totalPages) {
+                    return;
+                }
+                this.page = target;
+                this.loadProducts();
+            },
+            goJump() {
+                if (!this.jumpPage) return;
+                this.goPage(this.jumpPage);
+            },
+            toDetail(productId) {
+                window.location.href = '/product-detail.html?id=' + productId;
+            },
+            openAdd() {
+                this.editor.isEdit = false;
+                this.editor.form = { id: null, name: '', price: 0, stock: 0, category: '', imageUrl: '', description: '' };
+                this.editor.show = true;
+            },
+            openEdit(p) {
+                this.editor.isEdit = true;
+                this.editor.form = { id: p.id, name: p.name, price: p.price, stock: p.stock, category: p.category, imageUrl: p.imageUrl, description: p.description };
+                this.editor.show = true;
+            },
+            closeEditor() {
+                this.editor.show = false;
+            },
+            saveProduct() {
+                const f = this.editor.form;
+                if (!f.name || !f.category) {
+                    this.showNotice('商品名称和分类不能为空', 'error', false);
+                    return;
+                }
+                if (f.price == null || f.price <= 0) {
+                    this.showNotice('单价必须大于0', 'error', false);
+                    return;
+                }
+                if (f.stock == null || f.stock < 0) {
+                    this.showNotice('库存不能小于0', 'error', false);
+                    return;
+                }
+                const api = this.editor.isEdit ? '/api/products/update' : '/api/products/add';
+                axios.post(api, {
+                    id: f.id,
+                    name: f.name,
+                    price: f.price,
+                    stock: f.stock,
+                    category: f.category,
+                    imageUrl: f.imageUrl,
+                    description: f.description
+                }).then((res) => {
+                    this.showNotice(res.data.message || '操作完成', res.data.success ? 'success' : 'error', false);
+                    if (res.data.success) {
+                        this.closeEditor();
+                        this.loadProducts();
+                    }
+                }).catch((err) => this.showNotice(this.readError(err), 'error', false));
+            },
+            removeProduct(id) {
+                axios.delete('/api/products/delete/' + id).then((res) => {
+                    this.showNotice(res.data.message, res.data.success ? 'success' : 'error');
+                    if (res.data.success) this.loadProducts();
+                }).catch((err) => this.showNotice(this.readError(err), 'error'));
+            },
+            showNotice(message, type, showActions) {
+                if (this.notice.timer) clearTimeout(this.notice.timer);
+                this.notice.message = message;
+                this.notice.type = type || 'success';
+                this.notice.showActions = !!showActions;
+                this.notice.show = true;
+                this.notice.timer = setTimeout(() => { this.notice.show = false; this.notice.showActions = false; }, 2200);
+            },
+            closeNotice() {
+                this.notice.show = false;
+                this.notice.showActions = false;
+            },
+            goCart() {
+                window.location.href = '/cart.html';
+            },
+            readError(err) {
+                if (err && err.response && err.response.data && err.response.data.message) {
+                    return err.response.data.message;
+                }
+                return '请求失败，请稍后重试';
+            },
+            logout() {
+                axios.post('/api/logout').then(() => {
+                    window.location.href = '/index.html';
+                });
+            }
+        }
+    });
+</script>
+</body>
+</html>
